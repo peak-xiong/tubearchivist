@@ -21,6 +21,11 @@ from download.src.queue import PendingList
 from download.src.subscriptions import SubscriptionHandler, SubscriptionScanner
 from download.src.thumbnails import ThumbValidator
 from download.src.yt_dlp_handler import VideoDownloader
+from task.src.integrity import (
+    VideoIntegrityAuditor,
+    has_complete_ai_summary,
+    needs_ai_backfill,
+)
 from task.src.notify import Notifications
 from task.src.task_config import TASK_CONFIG
 from task.src.task_manager import TaskManager
@@ -95,7 +100,7 @@ class BaseTask(Task):
 
 @shared_task(name="update_subscribed", bind=True, base=BaseTask)
 def update_subscribed(self):
-    """look for missing videos and add to pending"""
+    """look for missing videos, optionally download, then audit completeness"""
     manager = TaskManager()
     if manager.is_pending(self):
         print(f"[task][{self.name}] rescan already running")
@@ -108,8 +113,20 @@ def update_subscribed(self):
     auto_start = handler.auto_start
     if added:
         if auto_start:
-            download_pending.delay(auto_only=True)
+            self.send_progress(
+                ["Scan complete. Starting download queue with integrity audit..."]
+            )
+            download_pending.delay(auto_only=True, integrity_audit=True)
+        else:
+            self.send_progress(["Scan complete. Scheduling integrity audit..."])
+            audit_video_integrity.delay()
+    else:
+        self.send_progress(
+            ["No new subscription videos found. Scheduling integrity audit..."]
+        )
+        audit_video_integrity.delay()
 
+    if added:
         return f"Found {added} videos to add to the queue."
 
     return None
@@ -122,7 +139,7 @@ def update_subscribed(self):
     max_retries=3,
     default_retry_delay=10,
 )
-def download_pending(self, auto_only=False):
+def download_pending(self, auto_only=False, integrity_audit=False):
     """download latest pending videos"""
     manager = TaskManager()
     if manager.is_pending(self):
@@ -142,6 +159,12 @@ def download_pending(self, auto_only=False):
 
     except Retry as exc:
         raise exc
+
+    if integrity_audit:
+        self.send_progress(
+            ["Download queue complete. Scheduling integrity audit..."]
+        )
+        audit_video_integrity.delay()
 
     if downloaded:
         return f"downloaded {downloaded} video(s)."
@@ -327,3 +350,223 @@ def index_channel_playlists(self, channel_id):
 def version_check():
     """check for new updates"""
     ReleaseVersion().check()
+
+
+@shared_task(bind=True, name="backfill_ai_summary", base=BaseTask)
+def backfill_ai_summary(self):
+    """backfill AI transcription and summary for downloaded videos missing ai_summary"""
+    import os
+
+    from appsettings.src.config import AppConfig
+    from common.src.env_settings import EnvironmentSettings
+    from common.src.es_connect import ElasticWrap
+    from video.src.analyze import AnalyzeService
+    from video.src.transcribe import TranscribeService
+
+    manager = TaskManager()
+    if manager.is_pending(self):
+        print(f"[task][{self.name}] backfill already running")
+        self.send_progress(["AI Backfill already in progress."])
+        return None
+
+    manager.init(self)
+
+    config = AppConfig().config
+    if not config.get("ai", {}).get("enable_transcribe"):
+        self.send_progress(
+            ["AI transcription is not enabled. Enable it in Settings first."],
+            level="error",
+        )
+        return None
+
+    # find downloaded videos and repair missing or incomplete AI summaries
+    query = {
+        "size": 500,
+        "_source": ["youtube_id", "media_url", "title", "ai_summary"],
+        "query": {
+            "bool": {
+                "must": [{"term": {"active": True}}],
+            }
+        },
+    }
+    response, status = ElasticWrap("ta_video/_search").get(data=query)
+    if status != 200:
+        self.send_progress(["Failed to query Elasticsearch."], level="error")
+        return None
+
+    hits = [
+        hit
+        for hit in response.get("hits", {}).get("hits", [])
+        if needs_ai_backfill(hit.get("_source", {}))
+    ]
+    total = len(hits)
+    if not total:
+        self.send_progress(["All videos already have complete AI summaries."])
+        return "No videos to process."
+
+    print(f"[task][{self.name}] backfill {total} videos with missing/incomplete ai_summary")
+    model_size = config["ai"].get("whisper_model", "base")
+    media_dir = EnvironmentSettings.MEDIA_DIR
+    processed = 0
+    skipped = 0
+
+    for idx, hit in enumerate(hits):
+        if self.is_stopped():
+            print(f"[task][{self.name}] stopped by user")
+            break
+
+        source = hit["_source"]
+        youtube_id = source["youtube_id"]
+        media_url = source.get("media_url", "")
+        title = source.get("title", youtube_id)
+
+        self.send_progress(
+            [
+                f"AI Backfill: {idx + 1}/{total}",
+                f"Processing: {title[:60]}",
+            ],
+            progress=(idx / total),
+        )
+
+        if not media_url:
+            skipped += 1
+            continue
+
+        media_path = os.path.join(media_dir, media_url)
+        if not os.path.exists(media_path):
+            print(f"{youtube_id}: media file not found, skip")
+            skipped += 1
+            continue
+
+        try:
+            segments = TranscribeService(youtube_id, media_path, model_size).run()
+        except Exception as err:  # pylint: disable=broad-except
+            print(f"{youtube_id}: transcription error: {err}")
+            skipped += 1
+            continue
+
+        if not segments:
+            skipped += 1
+            continue
+
+        try:
+            ai_result = AnalyzeService(youtube_id, segments, config).run()
+        except Exception as err:  # pylint: disable=broad-except
+            print(f"{youtube_id}: AI analysis error: {err}")
+            skipped += 1
+            continue
+
+        if ai_result:
+            ElasticWrap(f"ta_video/_update/{youtube_id}").post(
+                data={"doc": {"ai_summary": ai_result}}
+            )
+            processed += 1
+
+    summary = f"AI Backfill done: {processed} processed, {skipped} skipped."
+    self.send_progress([summary], progress=1.0)
+    print(f"[task][{self.name}] {summary}")
+    return summary
+
+
+@shared_task(name="process_ai_for_video", bind=True, base=BaseTask)
+def process_ai_for_video(self, youtube_id: str):
+    """transcribe and summarize a single video — triggered from video page"""
+    import os
+
+    from appsettings.src.config import AppConfig
+    from common.src.env_settings import EnvironmentSettings
+    from common.src.es_connect import ElasticWrap
+    from video.src.analyze import AnalyzeService
+    from video.src.index import YoutubeVideo
+    from video.src.transcribe import TranscribeService
+
+    TaskManager().init(self)
+
+    config = AppConfig().config
+    if not config.get("ai", {}).get("enable_transcribe"):
+        self.send_progress(["AI transcription is not enabled."], level="error")
+        return None
+
+    # idempotency: skip only when already complete
+    video = YoutubeVideo(youtube_id)
+    video.get_from_es()
+    if not video.json_data:
+        self.send_progress([f"{youtube_id}: video not found."], level="error")
+        return None
+
+    if has_complete_ai_summary(video.json_data):
+        self.send_progress(["已有完整 AI 总结，无需重新处理。"])
+        return "already_done"
+
+    title = video.json_data.get("title", youtube_id)
+    media_url = video.json_data.get("media_url", "")
+    if not media_url:
+        self.send_progress([f"未找到媒体文件: {title}"], level="error")
+        return None
+
+    media_path = os.path.join(EnvironmentSettings.MEDIA_DIR, media_url)
+    if not os.path.exists(media_path):
+        self.send_progress([f"媒体文件不存在: {media_url}"], level="error")
+        return None
+
+    # step 1: transcribe
+    model_size = config["ai"].get("whisper_model", "base")
+    self.send_progress(
+        [f"开始语音转文字: {title[:60]}", f"Whisper 模型: {model_size}"],
+        progress=0.1,
+    )
+
+    try:
+        segments = TranscribeService(youtube_id, media_path, model_size).run()
+    except Exception as err:  # pylint: disable=broad-except
+        print(f"{youtube_id}: transcription error: {err}")
+        self.send_progress([f"转录失败: {err}"], level="error")
+        return None
+
+    if not segments:
+        self.send_progress(["转录结果为空，跳过 AI 分析。"], level="error")
+        return None
+
+    # step 2: AI summarize
+    self.send_progress(
+        [f"转录完成，共 {len(segments)} 段", "正在请求 AI 总结..."],
+        progress=0.6,
+    )
+
+    try:
+        ai_result = AnalyzeService(youtube_id, segments, config).run()
+    except Exception as err:  # pylint: disable=broad-except
+        print(f"{youtube_id}: AI analysis error: {err}")
+        self.send_progress([f"AI 分析失败: {err}"], level="error")
+        return None
+
+    if ai_result:
+        ElasticWrap(f"ta_video/_update/{youtube_id}").post(
+            data={"doc": {"ai_summary": ai_result}}
+        )
+        self.send_progress(["✓ AI 总结已完成，页面即将刷新..."], progress=1.0)
+        print(f"[task][{self.name}] done for {youtube_id}")
+        return youtube_id
+
+    self.send_progress(["AI 分析返回空结果。"], level="error")
+    return None
+
+
+@shared_task(name="audit_video_integrity", bind=True, base=BaseTask)
+def audit_video_integrity(self):
+    """self-check active videos and repair missing/incomplete data"""
+    manager = TaskManager()
+    if manager.is_pending(self):
+        print(f"[task][{self.name}] integrity audit already running")
+        self.send_progress(["Integrity audit already in progress."])
+        return None
+
+    manager.init(self)
+    summary = VideoIntegrityAuditor(task=self).run()
+    return (
+        "Integrity audit done: "
+        f"checked {summary['checked']}, "
+        f"queued redownload {summary['queued_redownload']}, "
+        f"repaired AI {summary['repaired_ai']}, "
+        f"skipped AI {summary['skipped_ai']}."
+    )

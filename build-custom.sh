@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # ============================================================
-# TubeArchivist 自定义镜像构建 & 部署脚本
+# TubeArchivist 自定义构建 & PM2 部署脚本
 # 用法: ./build-custom.sh [build|deploy|build-deploy|sync-upstream]
 # ============================================================
 set -euo pipefail
 
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
-DEPLOY_DIR="/www/wwwroot/tubearchivist"
-IMAGE_NAME="peak-xiong/tubearchivist"
-IMAGE_TAG="custom"
-FULL_IMAGE="${IMAGE_NAME}:${IMAGE_TAG}"
+DEPLOY_DIR="${SRC_DIR}"
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
 info()    { echo -e "${CYAN}[INFO]${NC}  $*"; }
@@ -22,22 +19,17 @@ cmd_build() {
   info "当前分支: $(git branch --show-current)"
   info "最新提交: $(git log -1 --oneline)"
   echo ""
-  info "开始构建镜像: ${FULL_IMAGE} ..."
-  docker build \
-    --label "git.branch=$(git branch --show-current)" \
-    --label "git.commit=$(git rev-parse --short HEAD)" \
-    --label "build.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    -t "${FULL_IMAGE}" \
-    -t "${IMAGE_NAME}:$(git rev-parse --short HEAD)" \
-    .
-  success "镜像构建成功: ${FULL_IMAGE}"
+  info "构建前端静态资源..."
+  npm --prefix frontend install
+  npm --prefix frontend run build:deploy
+  success "前端静态资源构建完成"
 }
 
 cmd_deploy() {
   cd "$DEPLOY_DIR"
   info "切换到部署目录: ${DEPLOY_DIR}"
-  info "重新启动服务..."
-  docker compose up -d --remove-orphans tubearchivist
+  info "重新启动 PM2 服务..."
+  ./manage.sh restart
   success "部署完成！"
 }
 
@@ -96,12 +88,11 @@ case "${1:-help}" in
     echo ""
     echo "用法: $0 <命令>"
     echo ""
-    echo "  build           从源码构建自定义 Docker 镜像"
-    echo "  deploy          重启部署目录中的服务（使用已构建镜像）"
-    echo "  build-deploy    构建镜像并立即部署（常用）"
+    echo "  build           构建前端静态资源"
+    echo "  deploy          重启当前目录中的 PM2 服务"
+    echo "  build-deploy    构建静态资源并立即部署（常用）"
     echo "  sync-upstream   同步官方最新代码并 rebase 你的修改"
     echo ""
-    echo "镜像名: ${FULL_IMAGE}"
     echo "源码目录: ${SRC_DIR}"
     echo "部署目录: ${DEPLOY_DIR}"
     echo "" ;;

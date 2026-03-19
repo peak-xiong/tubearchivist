@@ -8,7 +8,8 @@ else
   LOGLEVEL="INFO"
 fi
 
-COMMAND="celery -A task beat --loglevel=$LOGLEVEL --scheduler django_celery_beat.schedulers:DatabaseScheduler"
+CELERY_BIN="${CELERY_BIN:-celery}"
+COMMAND="$CELERY_BIN -A task beat --loglevel=$LOGLEVEL --scheduler django_celery_beat.schedulers:DatabaseScheduler"
 TIMEOUT=3600
 
 while true; do

@@ -26,8 +26,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # install requirements
 COPY ./backend/requirements.txt /requirements.txt
 COPY ./backend/requirements.plugins.txt /requirements.plugins.txt
-RUN pip install --user -r /requirements.txt \
-    && python -m pip install --target /opt/yt_plugins/bgutil -r /requirements.plugins.txt
+# Pre-install CPU-only torch so openai-whisper reuses it instead of downloading 2.5GB GPU build
+RUN pip install --user --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --user --no-cache-dir -r /requirements.txt \
+    && python -m pip install --no-cache-dir --target /opt/yt_plugins/bgutil -r /requirements.plugins.txt
 
 # build ffmpeg
 FROM python:3.13.11-slim-trixie AS ffmpeg-builder

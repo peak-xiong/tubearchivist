@@ -108,6 +108,27 @@ VERSION_CHECK: TaskItemConfig = {
     "api_stop": False,
 }
 
+BACKFILL_AI_SUMMARY: TaskItemConfig = {
+    "title": "Backfill AI Transcription & Summary",
+    "group": "video",
+    "api_start": True,
+    "api_stop": True,
+}
+
+PROCESS_AI_FOR_VIDEO: TaskItemConfig = {
+    "title": "AI 转录 & 总结",
+    "group": "video",
+    "api_start": False,
+    "api_stop": True,
+}
+
+AUDIT_VIDEO_INTEGRITY: TaskItemConfig = {
+    "title": "Audit Video Integrity",
+    "group": "video",
+    "api_start": False,
+    "api_stop": True,
+}
+
 TASK_CONFIG: dict[str, TaskItemConfig] = {
     "update_subscribed": UPDATE_SUBSCRIBED,
     "download_pending": DOWNLOAD_PENDING,
@@ -122,4 +143,7 @@ TASK_CONFIG: dict[str, TaskItemConfig] = {
     "index_playlists": INDEX_PLAYLISTS,
     "subscribe_to": SUBSCRIBE_TO,
     "version_check": VERSION_CHECK,
+    "backfill_ai_summary": BACKFILL_AI_SUMMARY,
+    "process_ai_for_video": PROCESS_AI_FOR_VIDEO,
+    "audit_video_integrity": AUDIT_VIDEO_INTEGRITY,
 }

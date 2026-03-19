@@ -5,7 +5,6 @@ import updateUserConfig, {
   UserConfigType,
 } from '../api/actions/updateUserConfig';
 import SettingsNavigation from '../components/SettingsNavigation';
-import Notifications from '../components/Notifications';
 import Button from '../components/Button';
 import useIsAdmin from '../functions/useIsAdmin';
 import { useUserConfigStore } from '../stores/UserConfigStore';
@@ -69,8 +68,6 @@ const SettingsUser = () => {
       <title>TA | User Settings</title>
       <div className="boxed-content">
         <SettingsNavigation />
-        <Notifications pageName={'all'} />
-
         <div className="title-bar">
           <h1>User Configurations</h1>
         </div>

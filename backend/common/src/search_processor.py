@@ -113,7 +113,7 @@ class SearchProcess:
     def _process_video(self, video_dict):
         """run on single video dict"""
         video_id = video_dict["youtube_id"]
-        media_url = urllib.parse.quote(video_dict["media_url"])
+        media_path = video_dict["media_url"]
         vid_last_refresh = date_parser(video_dict["vid_last_refresh"])
         published = date_parser(video_dict["published"])
         vid_thumb_url = ThumbManager(video_id).vid_thumb_path()
@@ -121,15 +121,51 @@ class SearchProcess:
 
         cache_root = EnvironmentSettings().get_cache_root()
         media_root = EnvironmentSettings().get_media_root()
+        cache_dir = EnvironmentSettings.CACHE_DIR.rstrip("/")
+        media_dir = EnvironmentSettings.MEDIA_DIR.rstrip("/")
+
+        if media_path.startswith(media_dir):
+            media_path = media_path.removeprefix(media_dir).lstrip("/")
+        else:
+            media_path = media_path.lstrip("/")
+
+        media_url = urllib.parse.quote(media_path)
 
         if "subtitles" in video_dict:
             for idx, _ in enumerate(video_dict["subtitles"]):
                 url = video_dict["subtitles"][idx]["media_url"]
+                if url.startswith(media_dir):
+                    url = url.removeprefix(media_dir).lstrip("/")
+                else:
+                    url = url.lstrip("/")
                 video_dict["subtitles"][idx][
                     "media_url"
                 ] = f"{media_root}/{url}"
         else:
             video_dict["subtitles"] = []
+
+        for art_key, root_dir, root_url in (
+            ("vid_thumb_url", cache_dir, cache_root),
+            ("channel_banner_url", cache_dir, cache_root),
+            ("channel_thumb_url", cache_dir, cache_root),
+            ("channel_tvart_url", cache_dir, cache_root),
+        ):
+            art_value = (
+                channel[art_key] if art_key.startswith("channel_") else video_dict.get(art_key)
+            )
+            if not art_value:
+                continue
+
+            if art_value.startswith(root_dir):
+                rel_path = art_value.removeprefix(root_dir).lstrip("/")
+                normalized = f"{root_url}/{rel_path}"
+            else:
+                normalized = art_value
+
+            if art_key.startswith("channel_"):
+                channel[art_key] = normalized
+            else:
+                video_dict[art_key] = normalized
 
         video_dict.update(
             {
@@ -137,7 +173,8 @@ class SearchProcess:
                 "media_url": f"{media_root}/{media_url}",
                 "vid_last_refresh": vid_last_refresh,
                 "published": published,
-                "vid_thumb_url": f"{cache_root}/{vid_thumb_url}",
+                "vid_thumb_url": video_dict.get("vid_thumb_url")
+                or f"{cache_root}/{vid_thumb_url}",
                 "description": video_dict.get("description"),
             }
         )

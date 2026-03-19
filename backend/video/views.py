@@ -1,6 +1,5 @@
-"""all API views for video endpoints"""
-
 from common.serializers import ErrorResponseSerializer
+from common.src.es_connect import ElasticWrap
 from common.src.helper import calc_is_watched
 from common.src.ta_redis import RedisArchivist
 from common.src.watched import WatchState
@@ -9,6 +8,7 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema
 from playlist.src.index import YoutubePlaylist
 from rest_framework.response import Response
 from video.serializers import (
+    AISummarySerializer,
     CommentItemSerializer,
     PlayerSerializer,
     PlaylistNavItemSerializer,
@@ -287,3 +287,69 @@ class VideoSimilarView(ApiBaseView):
         self.get_document_list(request, pagination=False)
         serializer = VideoSerializer(self.response["data"], many=True)
         return Response(serializer.data)
+
+
+class VideoAISummaryView(ApiBaseView):
+    """resolves to /api/video/<video_id>/ai-summary/
+    GET: return stored AI summary for a video
+    POST: manually trigger transcription + AI analysis (Admin only)
+    """
+
+    search_base = "ta_video/_doc/"
+    permission_classes = [AdminWriteOnly]
+
+    @extend_schema(
+        responses={
+            200: AISummarySerializer(),
+            404: OpenApiResponse(
+                ErrorResponseSerializer(), description="video not found"
+            ),
+        }
+    )
+    def get(self, request, video_id):
+        # pylint: disable=unused-argument
+        """get AI summary for video"""
+        self.get_document(video_id)
+        if self.status_code == 404:
+            error = ErrorResponseSerializer({"error": "video not found"})
+            return Response(error.data, status=404)
+
+        ai_summary = self.response.get("ai_summary")
+        if not ai_summary:
+            return Response({"ai_summary": None})
+
+        serializer = AISummarySerializer(ai_summary)
+        return Response(serializer.data)
+
+    @extend_schema(
+        responses={
+            200: AISummarySerializer(),
+            400: OpenApiResponse(
+                ErrorResponseSerializer(), description="AI not configured"
+            ),
+            404: OpenApiResponse(
+                ErrorResponseSerializer(), description="video not found"
+            ),
+        }
+    )
+    def post(self, request, video_id):
+        # pylint: disable=unused-argument
+        """async trigger: start a Celery task to transcribe + summarise this video"""
+        from appsettings.src.config import AppConfig
+        from task.tasks import process_ai_for_video
+
+        config = AppConfig().config
+        if not config.get("ai", {}).get("enable_transcribe"):
+            error = ErrorResponseSerializer(
+                {"error": "AI transcription is not enabled in settings"}
+            )
+            return Response(error.data, status=400)
+
+        # verify video exists
+        self.get_document(video_id)
+        if self.status_code == 404:
+            error = ErrorResponseSerializer({"error": "video not found"})
+            return Response(error.data, status=404)
+
+        task = process_ai_for_video.delay(video_id)
+        return Response({"task_id": task.id, "status": "PENDING"})

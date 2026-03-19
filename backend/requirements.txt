@@ -13,3 +13,9 @@ requests==2.32.5
 ryd-client==0.0.6
 uvicorn==0.41.0
 yt-dlp[default]==2026.3.13
+# AI transcription and summarization
+openai-whisper>=20231117
+opencc-python-reimplemented>=0.1.7
+langchain>=0.1.0
+langchain-openai>=0.0.5
+langchain-core>=0.1.0

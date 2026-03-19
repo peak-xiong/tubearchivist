@@ -30,4 +30,9 @@ urlpatterns = [
         views.VideoSimilarView.as_view(),
         name="api-video-similar",
     ),
+    path(
+        "<slug:video_id>/ai-summary/",
+        views.VideoAISummaryView.as_view(),
+        name="api-video-ai-summary",
+    ),
 ]

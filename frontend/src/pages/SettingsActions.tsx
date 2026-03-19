@@ -4,7 +4,6 @@ import SettingsNavigation from '../components/SettingsNavigation';
 import updateTaskByName from '../api/actions/updateTaskByName';
 import queueBackup from '../api/actions/queueBackup';
 import restoreBackup from '../api/actions/restoreBackup';
-import Notifications from '../components/Notifications';
 import Button from '../components/Button';
 import { ApiResponseType } from '../functions/APIClient';
 import ToggleConfig from '../components/ToggleConfig';
@@ -12,8 +11,6 @@ import queueStartFilesystemRescan from '../api/actions/queueStartFilesystemResca
 import queueManualImport from '../api/actions/queueManualImport';
 
 const SettingsActions = () => {
-  const [deleteIgnored, setDeleteIgnored] = useState(false);
-  const [deletePending, setDeletePending] = useState(false);
   const [processingImports, setProcessingImports] = useState(false);
   const [reSyncMeta, setReSyncMeta] = useState(false);
   const [backupStarted, setBackupStarted] = useState(false);
@@ -44,28 +41,6 @@ const SettingsActions = () => {
       <title>TA | Actions</title>
       <div className="boxed-content">
         <SettingsNavigation />
-        <Notifications
-          pageName={'all'}
-          update={
-            deleteIgnored ||
-            deletePending ||
-            processingImports ||
-            reSyncMeta ||
-            backupStarted ||
-            isRestoringBackup ||
-            reScanningFileSystem
-          }
-          setShouldRefresh={() => {
-            setDeleteIgnored(false);
-            setDeletePending(false);
-            setProcessingImports(false);
-            setReSyncMeta(false);
-            setBackupStarted(false);
-            setIsRestoringBackup(false);
-            setReScanningFileSystem(false);
-          }}
-        />
-
         <div className="title-bar">
           <h1>Actions</h1>
         </div>

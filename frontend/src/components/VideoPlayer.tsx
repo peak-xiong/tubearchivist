@@ -14,6 +14,7 @@ import { useSearchParams } from 'react-router-dom';
 import getApiUrl from '../configuration/getApiUrl';
 import { useKeyPress } from '../functions/useKeypressHook';
 import { VideoResponseType } from '../api/loader/loadVideoById';
+import normalizeApiPath from '../functions/normalizeApiPath';
 
 const VIDEO_PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3];
 
@@ -51,7 +52,7 @@ const Subtitles = ({ subtitles }: SubtitlesProp) => {
         label={label}
         kind="subtitles"
         srcLang={subtitle.lang}
-        src={`${getApiUrl()}${subtitle.media_url}`}
+        src={`${getApiUrl()}${normalizeApiPath(subtitle.media_url)}`}
       />
     );
   });
@@ -183,8 +184,8 @@ const VideoPlayer = ({
   const escapePressed = useKeyPress('Escape');
 
   const videoId = video.youtube_id;
-  const videoUrl = video.media_url;
-  const videoThumbUrl = video.vid_thumb_url;
+  const videoUrl = normalizeApiPath(video.media_url);
+  const videoThumbUrl = normalizeApiPath(video.vid_thumb_url);
   const watched = video.player.watched;
   const duration = video.player.duration;
   const videoSubtitles = video.subtitles;
@@ -416,7 +417,11 @@ const VideoPlayer = ({
           <video
             ref={videoRef}
             key={`${getApiUrl()}${videoUrl}`}
-            poster={`${getApiUrl()}${videoThumbUrl}`}
+            poster={
+              videoThumbUrl?.startsWith('http')
+                ? videoThumbUrl
+                : `${getApiUrl()}${videoThumbUrl}`
+            }
             onVolumeChange={(videoTag: VideoTag) => {
               localStorage.setItem('playerVolume', videoTag.currentTarget.volume.toString());
             }}

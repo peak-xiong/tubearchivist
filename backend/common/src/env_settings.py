@@ -79,17 +79,11 @@ class EnvironmentSettings:
 
     def get_cache_root(self):
         """get root for web server"""
-        if self.CACHE_DIR.startswith("/"):
-            return self.CACHE_DIR
-
-        return f"/{self.CACHE_DIR}"
+        return "/cache"
 
     def get_media_root(self):
         """get root for media folder"""
-        if self.MEDIA_DIR.startswith("/"):
-            return self.MEDIA_DIR
-
-        return f"/{self.MEDIA_DIR}"
+        return "/media"
 
     def print_generic(self):
         """print generic env vars"""

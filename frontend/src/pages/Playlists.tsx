@@ -16,7 +16,6 @@ import ScrollToTopOnNavigate from '../components/ScrollToTop';
 import Button from '../components/Button';
 import useIsAdmin from '../functions/useIsAdmin';
 import { useUserConfigStore } from '../stores/UserConfigStore';
-import Notifications from '../components/Notifications';
 import updateUserConfig, { UserConfigType } from '../api/actions/updateUserConfig';
 import { ApiResponseType } from '../functions/APIClient';
 import { ViewStylesEnum, ViewStylesType } from '../configuration/constants/ViewStyle';
@@ -28,7 +27,6 @@ const Playlists = () => {
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [refresh, setRefresh] = useState(false);
-  const [showNotification, setShowNotification] = useState(false);
   const [showFilterItems, setShowFilterItems] = useState(false);
   const [playlistsToAddText, setPlaylistsToAddText] = useState('');
   const [customPlaylistsToAddText, setCustomPlaylistsToAddText] = useState('');
@@ -52,7 +50,6 @@ const Playlists = () => {
 
       setPlaylistReponse(playlist);
       setRefresh(false);
-      setShowNotification(false);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh, userConfig.show_subed_only_playlists, currentPage, pagination?.current_page]);
@@ -105,7 +102,7 @@ const Playlists = () => {
                       onClick={async () => {
                         if (playlistsToAddText.trim()) {
                           await updateBulkPlaylistSubscriptions(playlistsToAddText, true);
-                          setShowNotification(true);
+                          setRefresh(true);
                           setShowAddForm(false);
                         }
                       }}
@@ -140,17 +137,6 @@ const Playlists = () => {
             </div>
           )}
         </div>
-
-        <Notifications
-          pageName="all"
-          update={showNotification}
-          setShouldRefresh={isDone => {
-            if (!isDone) {
-              setRefresh(true);
-            }
-          }}
-        />
-
         <div className="view-controls">
           <div className="view-icons">
             {showFilterItems && (

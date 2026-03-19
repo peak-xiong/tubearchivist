@@ -4,6 +4,7 @@ Functionality:
 - load config variables into redis
 """
 
+from os import environ
 from random import randint
 from time import sleep
 from typing import Literal, TypedDict
@@ -48,6 +49,16 @@ class DownloadsConfigType(TypedDict):
     integrate_sponsorblock: bool
 
 
+class AIConfigType(TypedDict):
+    """describes ai config"""
+
+    enable_transcribe: bool
+    whisper_model: str
+    openrouter_api_key: str
+    ai_model: str
+    openrouter_base_url: str
+
+
 class ApplicationConfigType(TypedDict):
     """describes application config"""
 
@@ -61,6 +72,7 @@ class AppConfigType(TypedDict):
     subscriptions: SubscriptionsConfigType
     downloads: DownloadsConfigType
     application: ApplicationConfigType
+    ai: AIConfigType
 
 
 class AppConfig:
@@ -100,18 +112,45 @@ class AppConfig:
             "enable_snapshot": True,
             "enable_cast": False,
         },
+        "ai": {
+            "enable_transcribe": False,
+            "whisper_model": "base",
+            "openrouter_api_key": "",
+            "ai_model": "deepseek/deepseek-chat",
+            "openrouter_base_url": "https://openrouter.ai/api/v1",
+        },
     }
 
     def __init__(self):
         self.config = self.get_config()
 
     def get_config(self) -> AppConfigType:
-        """get config from ES"""
+        """get config from ES, then overlay values from environment variables"""
         response, status_code = ElasticWrap(self.ES_PATH).get()
         if not status_code == 200:
             raise ValueError(f"no config found at {self.ES_PATH}")
 
-        return response["_source"]
+        config = response["_source"]
+        self._overlay_ai_from_env(config)
+        return config
+
+    def _overlay_ai_from_env(self, config: AppConfigType) -> None:
+        """override AI config with environment variables if present"""
+        env_map = {
+            "OPENROUTER_API_KEY": "openrouter_api_key",
+            "OPENROUTER_API_URL": "openrouter_base_url",
+            "OPENROUTER_AI_MODEL": "ai_model",
+            "WHISPER_MODEL": "whisper_model",
+            "ENABLE_TRANSCRIBE": "enable_transcribe",
+        }
+        ai_cfg = config.setdefault("ai", {})
+        for env_key, cfg_key in env_map.items():
+            val = environ.get(env_key)
+            if val is not None:
+                if cfg_key == "enable_transcribe":
+                    ai_cfg[cfg_key] = val.lower() in ("1", "true", "yes")
+                else:
+                    ai_cfg[cfg_key] = val
 
     def update_config(self, data: dict) -> AppConfigType:
         """update single config value"""

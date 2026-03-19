@@ -17,6 +17,15 @@ from PIL import Image, ImageFile, UnidentifiedImageError
 ImageFile.LOAD_TRUNCATED_IMAGES = True
 
 
+def _resolve_fallback_path(*candidates: str) -> str | None:
+    """return the first existing fallback asset path"""
+    for candidate in candidates:
+        if candidate and os.path.exists(candidate):
+            return candidate
+
+    return None
+
+
 class ThumbManagerBase:
     """base class for thumbnail management"""
 
@@ -66,31 +75,40 @@ class ThumbManagerBase:
         """get fallback thumbnail if not available"""
         print(f"{self.item_id}: failed to extract thumbnail, use fallback")
         if self.fallback:
-            img_raw = Image.open(self.fallback)
-            return img_raw
+            if os.path.exists(self.fallback):
+                return Image.open(self.fallback)
 
         app_root = EnvironmentSettings.APP_DIR
+        project_root = os.path.dirname(app_root)
         default_map = {
-            "video": os.path.join(
-                app_root, "static/img/default-video-thumb.jpg"
+            "video": _resolve_fallback_path(
+                os.path.join(app_root, "static/img/default-video-thumb.jpg"),
+                os.path.join(project_root, "frontend/public/img/default-video-thumb.jpg"),
             ),
-            "playlist": os.path.join(
-                app_root, "static/img/default-playlist-thumb.jpg"
+            "playlist": _resolve_fallback_path(
+                os.path.join(app_root, "static/img/default-playlist-thumb.jpg"),
+                os.path.join(project_root, "frontend/public/img/default-playlist-thumb.jpg"),
             ),
-            "icon": os.path.join(
-                app_root, "static/img/default-channel-icon.jpg"
+            "icon": _resolve_fallback_path(
+                os.path.join(app_root, "static/img/default-channel-icon.jpg"),
+                os.path.join(project_root, "frontend/public/img/default-channel-icon.jpg"),
             ),
-            "banner": os.path.join(
-                app_root, "static/img/default-channel-banner.jpg"
+            "banner": _resolve_fallback_path(
+                os.path.join(app_root, "static/img/default-channel-banner.jpg"),
+                os.path.join(project_root, "frontend/public/img/default-channel-banner.jpg"),
             ),
-            "tvart": os.path.join(
-                app_root, "static/img/default-channel-art.jpg"
+            "tvart": _resolve_fallback_path(
+                os.path.join(app_root, "static/img/default-channel-art.jpg"),
+                os.path.join(project_root, "frontend/public/img/default-channel-art.jpg"),
             ),
         }
 
-        img_raw = Image.open(default_map[self.item_type])
+        fallback_path = default_map.get(self.item_type)
+        if fallback_path:
+            return Image.open(fallback_path)
 
-        return img_raw
+        # Never let missing fallback assets break the main pipeline.
+        return Image.new("RGB", (1280, 720), color=(32, 32, 32))
 
 
 class ThumbManager(ThumbManagerBase):

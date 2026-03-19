@@ -1,6 +1,10 @@
 # python testing cache
 __pycache__
 .venv
+.env
+.runtime
+data
+logs
 
 # django testing
 backend/static

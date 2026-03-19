@@ -25,9 +25,11 @@ from common.src.urlparser import ParsedURLType
 from download.src.queue import PendingList
 from download.src.yt_dlp_base import YtWrap
 from playlist.src.index import YoutubePlaylist
+from video.src.analyze import AnalyzeService
 from video.src.comments import CommentList
 from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo, index_new_video
+from video.src.transcribe import TranscribeService
 
 
 class DownloaderBase:
@@ -284,6 +286,7 @@ class DownloadPostProcess(DownloaderBase):
         self.match_videos()
         self.get_comments()
         self.embed_metadata()
+        self.transcribe_and_analyze()
 
         RedisQueue(self.VIDEO_QUEUE).clear()
 
@@ -501,3 +504,66 @@ class DownloadPostProcess(DownloaderBase):
             ]
             progress = idx / total
             self.task.send_progress(message, progress=progress)
+
+    def transcribe_and_analyze(self):
+        """run speech-to-text and AI summarization on downloaded videos"""
+        if not self.config.get("ai", {}).get("enable_transcribe"):
+            return
+
+        video_ids = RedisQueue(self.VIDEO_QUEUE).get_all()
+        if not video_ids:
+            return
+
+        model_size = self.config["ai"].get("whisper_model", "base")
+        total = len(video_ids)
+
+        for idx, youtube_id in enumerate(video_ids):
+            if self.task:
+                self.task.send_progress(
+                    [
+                        "Post Processing Videos.",
+                        f"Transcribing: {youtube_id} [{idx + 1}/{total}]",
+                    ],
+                    progress=(idx / total),
+                )
+
+            video = YoutubeVideo(youtube_id)
+            video.get_from_es()
+            if not video.json_data:
+                print(f"{youtube_id}: skip transcribe, not in index")
+                continue
+
+            media_url = video.json_data.get("media_url")
+            if not media_url:
+                print(f"{youtube_id}: skip transcribe, no media_url")
+                continue
+
+            media_path = os.path.join(self.MEDIA_DIR, media_url)
+            if not os.path.exists(media_path):
+                print(f"{youtube_id}: skip transcribe, file not found")
+                continue
+
+            try:
+                segments = TranscribeService(
+                    youtube_id, media_path, model_size
+                ).run()
+            except Exception as err:  # pylint: disable=broad-except
+                print(f"{youtube_id}: transcription error: {err}")
+                continue
+
+            if not segments:
+                print(f"{youtube_id}: no transcription segments produced")
+                continue
+
+            try:
+                ai_result = AnalyzeService(
+                    youtube_id, segments, self.config
+                ).run()
+            except Exception as err:  # pylint: disable=broad-except
+                print(f"{youtube_id}: AI analysis error: {err}")
+                ai_result = {}
+
+            if ai_result:
+                data = {"doc": {"ai_summary": ai_result}}
+                ElasticWrap(f"ta_video/_update/{youtube_id}").post(data=data)
+                print(f"{youtube_id}: ai_summary saved to Elasticsearch")

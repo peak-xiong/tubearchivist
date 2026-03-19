@@ -90,6 +90,23 @@ class SubtitleItemSerializer(serializers.Serializer):
     url = serializers.URLField(allow_null=True)
 
 
+class AISummarySegmentSerializer(serializers.Serializer):
+    """serialize a single AI summary segment with timestamp"""
+
+    timestamp = serializers.CharField()
+    seconds = serializers.FloatField()
+    text = serializers.CharField()
+
+
+class AISummarySerializer(serializers.Serializer):
+    """serialize AI summary result for a video"""
+
+    summary = serializers.CharField()
+    summary_segments = AISummarySegmentSerializer(many=True)
+    ai_model = serializers.CharField()
+    created = serializers.IntegerField()
+
+
 class VideoSerializer(serializers.Serializer):
     """serialize video item"""
 
@@ -116,6 +133,7 @@ class VideoSerializer(serializers.Serializer):
     vid_thumb_url = serializers.CharField()
     vid_type = serializers.ChoiceField(choices=VideoTypeEnum.values_known())
     youtube_id = serializers.CharField()
+    ai_summary = AISummarySerializer(allow_null=True, required=False)
     _index = serializers.CharField(required=False)
     _score = serializers.FloatField(required=False)
 

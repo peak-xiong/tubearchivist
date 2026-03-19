@@ -138,11 +138,7 @@ def time_parser(timestamp: str) -> float:
 def deep_merge(target: dict, source: dict) -> None:
     """inplace nested dict merge, recursive"""
     for key, value in source.items():
-        if (
-            key in target
-            and isinstance(target[key], dict)
-            and isinstance(value, dict)
-        ):
+        if key in target and isinstance(target[key], dict) and isinstance(value, dict):
             deep_merge(target[key], value)
         else:
             target[key] = value
@@ -231,27 +227,40 @@ def ta_host_parser(ta_host: str) -> tuple[list[str], list[str]]:
     """parse ta_host env var for ALLOWED_HOSTS and CSRF_TRUSTED_ORIGINS"""
     allowed_hosts: list[str] = [
         "localhost",
+        "127.0.0.1",
+        "::1",
         "tubearchivist",
     ]
     csrf_trusted_origins: list[str] = [
         "http://localhost",
+        "http://127.0.0.1",
         "http://tubearchivist",
     ]
     for host in ta_host.split():
         host_clean = host.strip()
-        if not host_clean.startswith("http"):
-            host_clean = f"http://{host_clean}"
+        if not host_clean:
+            continue
 
-        parsed = urlparse(host_clean)
-        allowed_hosts.append(f"{parsed.hostname}")
-        cors_url = f"{parsed.scheme}://{parsed.hostname}"
+        host_variants = (
+            [host_clean]
+            if host_clean.startswith(("http://", "https://"))
+            else [f"http://{host_clean}", f"https://{host_clean}"]
+        )
 
-        if parsed.port:
-            cors_url = f"{cors_url}:{parsed.port}"
+        for variant in host_variants:
+            parsed = urlparse(variant)
+            if not parsed.hostname:
+                continue
 
-        csrf_trusted_origins.append(cors_url)
+            allowed_hosts.append(parsed.hostname)
+            cors_url = f"{parsed.scheme}://{parsed.hostname}"
 
-    return allowed_hosts, csrf_trusted_origins
+            if parsed.port:
+                cors_url = f"{cors_url}:{parsed.port}"
+
+            csrf_trusted_origins.append(cors_url)
+
+    return list(dict.fromkeys(allowed_hosts)), list(dict.fromkeys(csrf_trusted_origins))
 
 
 def get_stylesheets() -> list:
@@ -298,9 +307,7 @@ def is_missing(
 def get_channel_overwrites() -> dict[str, dict[str, Any]]:
     """get overwrites indexed my channel_id"""
     data = {
-        "query": {
-            "bool": {"must": [{"exists": {"field": "channel_overwrites"}}]}
-        },
+        "query": {"bool": {"must": [{"exists": {"field": "channel_overwrites"}}]}},
         "_source": ["channel_id", "channel_overwrites"],
     }
     result = IndexPaginate("ta_channel", data).get_results()
@@ -309,9 +316,7 @@ def get_channel_overwrites() -> dict[str, dict[str, Any]]:
     return overwrites
 
 
-def get_channels(
-    subscribed_only: bool, source: list[str] | None = None
-) -> list[dict]:
+def get_channels(subscribed_only: bool, source: list[str] | None = None) -> list[dict]:
     """get a list of all channels"""
     data = {
         "sort": [{"channel_name.keyword": {"order": "asc"}}],
@@ -331,9 +336,7 @@ def get_channels(
     return all_channels
 
 
-def get_playlists(
-    subscribed_only: bool, source: list[str] | None = None
-) -> list[dict]:
+def get_playlists(subscribed_only: bool, source: list[str] | None = None) -> list[dict]:
     """get list of playlists"""
 
     data = {

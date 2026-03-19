@@ -1,5 +1,6 @@
 import getApiUrl from '../configuration/getApiUrl';
 import defaultChannelIcon from '/img/default-channel-icon.jpg';
+import normalizeApiPath from '../functions/normalizeApiPath';
 
 type ChannelIconProps = {
   channelId: string;
@@ -7,7 +8,8 @@ type ChannelIconProps = {
 };
 
 const ChannelIcon = ({ channelId, channelThumbUrl }: ChannelIconProps) => {
-  let src = `${getApiUrl()}${channelThumbUrl}`;
+  const normalized = normalizeApiPath(channelThumbUrl);
+  let src = normalized?.startsWith('http') ? normalized : `${getApiUrl()}${normalized}`;
 
   if (channelThumbUrl === undefined) {
     src = defaultChannelIcon;

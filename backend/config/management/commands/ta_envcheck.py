@@ -72,7 +72,7 @@ UNEXPECTED_ENV_VARS = {
     "ENABLE_CAST": "That is now a toggle in setting and DISABLE_STATIC_AUTH",
 }
 INST = "https://github.com/tubearchivist/tubearchivist#installing-and-updating"
-NGINX = "/etc/nginx/sites-available/default"
+NGINX = os.environ.get("TA_NGINX_CONFIG_FILE", "/etc/nginx/sites-available/default")
 
 
 class Command(BaseCommand):
@@ -103,9 +103,7 @@ class Command(BaseCommand):
             "TA_LDAP_USER_BASE",
             "TA_LDAP_USER_FILTER",
         ]
-        _login_auth_mode = (
-            os.environ.get("TA_LOGIN_AUTH_MODE") or "single"
-        ).casefold()
+        _login_auth_mode = (os.environ.get("TA_LOGIN_AUTH_MODE") or "single").casefold()
         if _login_auth_mode == "local":
             UNEXPECTED_ENV_VARS["TA_LDAP"] = (
                 "TA_LDAP is not valid with current auth mode"
@@ -227,9 +225,7 @@ class Command(BaseCommand):
         self.stdout.write("[7] check DISABLE_STATIC_AUTH overwrite")
         overwrite = EnvironmentSettings.DISABLE_STATIC_AUTH
         if not overwrite:
-            self.stdout.write(
-                self.style.SUCCESS("    DISABLE_STATIC_AUTH is not set")
-            )
+            self.stdout.write(self.style.SUCCESS("    DISABLE_STATIC_AUTH is not set"))
             return
 
         regex = re.compile(r"[^\S\r\n]*auth_request /api/ping/;\n")
@@ -259,6 +255,9 @@ class Command(BaseCommand):
 
 def file_overwrite(file_path, regex, overwrite):
     """change file content from old to overwrite, return true when changed"""
+    if not os.path.isfile(file_path):
+        return False
+
     with open(file_path, "r", encoding="utf-8") as f:
         file_content = f.read()
 

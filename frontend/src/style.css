@@ -783,6 +783,50 @@ video:-webkit-full-screen {
   background-color: var(--highlight-bg);
 }
 
+/* AI summary section */
+#ai-summary-collapsed {
+  overflow: hidden;
+  max-height: 240px;
+  mask-image: linear-gradient(to bottom, black 60%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 60%, transparent 100%);
+}
+
+#ai-summary-expanded {
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 420px;
+}
+
+.ai-summary-content {
+  transition: max-height 0.3s ease;
+  padding-right: 6px;
+}
+
+.ai-summary-segment {
+  margin: 8px 0;
+  line-height: 1.6;
+}
+
+.ai-summary-timestamp {
+  color: var(--accent-font-light);
+  font-weight: bold;
+  cursor: pointer;
+  margin-right: 0.4em;
+  transition: opacity 0.2s;
+}
+
+.ai-summary-timestamp:hover {
+  opacity: 0.75;
+  text-decoration: underline;
+}
+
+.ai-summary-meta {
+  font-size: 0.8em;
+  opacity: 0.6;
+  margin-bottom: 8px;
+}
+
+
 .info-box-4 {
   grid-template-columns: 1fr 1fr 1fr 1fr;
 }

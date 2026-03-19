@@ -1,4 +1,3 @@
-import Notifications from '../components/Notifications';
 import SettingsNavigation from '../components/SettingsNavigation';
 import Button from '../components/Button';
 import PaginationDummy from '../components/PaginationDummy';
@@ -121,8 +120,6 @@ const SettingsScheduling = () => {
       <title>TA | Scheduling Settings</title>
       <div className="boxed-content">
         <SettingsNavigation />
-        <Notifications pageName={'all'} />
-
         <div className="title-bar">
           <h1>Scheduler Setup</h1>
           <div className="settings-group">

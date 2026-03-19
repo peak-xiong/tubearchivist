@@ -45,6 +45,10 @@ import NotFound from './NotFound';
 import { ApiResponseType } from '../functions/APIClient';
 import VideoThumbnail from '../components/VideoThumbail';
 import { ViewStylesEnum, ViewStylesType } from '../configuration/constants/ViewStyle';
+import loadVideoAISummary, { AISummaryType } from '../api/loader/loadVideoAISummary';
+import Notifications from '../components/Notifications';
+import triggerVideoAI from '../api/actions/triggerVideoAI';
+import normalizeApiPath from '../functions/normalizeApiPath';
 
 const isInPlaylist = (videoId: string, playlist: PlaylistType) => {
   return playlist.playlist_entries.some(entry => {
@@ -117,6 +121,9 @@ const Video = () => {
     localStorage.getItem('playlistIdForAutoplay') ?? '',
   );
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
+  const [aiSummaryExpanded, setAiSummaryExpanded] = useState(true);
+  const [aiTaskRunning, setAiTaskRunning] = useState(false);
+  const [refreshAISummary, setRefreshAISummary] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showAddToPlaylist, setShowAddToPlaylist] = useState(false);
   const [refreshVideoList, setRefreshVideoList] = useState(false);
@@ -129,6 +136,7 @@ const Video = () => {
   const [customPlaylistsResponse, setCustomPlaylistsResponse] =
     useState<ApiResponseType<PlaylistsResponseType>>();
   const [commentsResponse, setCommentsResponse] = useState<ApiResponseType<CommentsResponseType>>();
+  const [aiSummary, setAiSummary] = useState<AISummaryType | null>(null);
 
   const { data: videoResponseData, error: videoResponseError } = videoResponse ?? {};
   const { data: similarVideosResponseData } = similarVideos ?? {};
@@ -157,6 +165,19 @@ const Video = () => {
           console.log('Comments not found', e);
         }
 
+        try {
+          const aiSummaryResponse = await loadVideoAISummary(videoId);
+          const data = aiSummaryResponse?.data;
+          if (data && 'summary' in data) {
+            setAiSummary(data as AISummaryType);
+          } else {
+            setAiSummary(null);
+          }
+        } catch (e) {
+          console.log('AI summary not found', e);
+          setAiSummary(null);
+        }
+
         setSimilarVideos(similarVideosResponse);
         setVideoPlaylistNav(videoNavResponse);
         setCustomPlaylistsResponse(customPlaylistsResponse);
@@ -166,6 +187,27 @@ const Video = () => {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId, refreshVideoList]);
+
+  useEffect(() => {
+    if (refreshAISummary) {
+      (async () => {
+        try {
+          const aiSummaryResponse = await loadVideoAISummary(videoId);
+          const data = aiSummaryResponse?.data;
+          if (data && 'summary' in data) {
+            setAiSummary(data as AISummaryType);
+          } else {
+            setAiSummary(null);
+          }
+        } catch (e) {
+          setAiSummary(null);
+        }
+        setRefreshAISummary(false);
+        setAiTaskRunning(false);
+      })();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshAISummary]);
 
   useEffect(() => {
     localStorage.setItem('playlistAutoplay', playlistAutoplay.toString());
@@ -353,7 +395,7 @@ const Video = () => {
             </div>
 
             <div className="button-box">
-              <a download="" href={`${getApiUrl()}${video.media_url}`}>
+              <a download="" href={`${getApiUrl()}${normalizeApiPath(video.media_url)}`}>
                 <Button label="Download File" id="download-item" />
               </a>
             </div>
@@ -588,6 +630,108 @@ const Video = () => {
           </>
         )}
 
+        <div className="description-box" id="ai-summary-section">
+          <h3>AI 内容总结</h3>
+
+          {/* task progress notifications — only shown while task is running */}
+          {aiTaskRunning && (
+            <Notifications
+              pageName="video"
+              setShouldRefresh={(done) => {
+                if (done) setRefreshAISummary(true);
+              }}
+            />
+          )}
+
+          {/* trigger button — admin only, shown when no summary exists and no task running */}
+          {isAdmin && !aiSummary && !aiTaskRunning && (
+            <div className="button-box" id="ai-summary-trigger">
+              <Button
+                label="生成 AI 总结"
+                id="generate-ai-summary-button"
+                onClick={async () => {
+                  setAiTaskRunning(true);
+                  await triggerVideoAI(videoId);
+                }}
+              />
+            </div>
+          )}
+
+          {/* regenerate button — admin only, when summary already exists */}
+          {isAdmin && aiSummary && !aiTaskRunning && (
+            <div className="button-box" id="ai-summary-regenerate">
+              <Button
+                label="重新生成 AI 总结"
+                id="regenerate-ai-summary-button"
+                onClick={async () => {
+                  setAiSummary(null);
+                  setAiTaskRunning(true);
+                  await triggerVideoAI(videoId);
+                }}
+              />
+            </div>
+          )}
+
+          {/* completed summary display */}
+          {aiSummary && (
+            <>
+              <p className="ai-summary-meta">
+                模型: {aiSummary.ai_model}
+              </p>
+              {aiSummary.summary_segments && aiSummary.summary_segments.length > 0 ? (
+                <>
+                  <div
+                    id={aiSummaryExpanded ? 'ai-summary-expanded' : 'ai-summary-collapsed'}
+                    className="ai-summary-content"
+                  >
+                    {aiSummary.summary_segments.map((seg, idx) => (
+                      <p key={idx} className="ai-summary-segment">
+                        <span
+                          className="ai-summary-timestamp"
+                          title={`跳转到 ${seg.timestamp}`}
+                          onClick={() => handleTimestampClick(seg.seconds)}
+                          style={{ cursor: 'pointer', color: 'var(--highlight-color, #3d9970)', fontWeight: 'bold', marginRight: '0.5em' }}
+                        >
+                          [{seg.timestamp}]
+                        </span>
+                        {seg.text}
+                      </p>
+                    ))}
+                  </div>
+                  <Button
+                    label={aiSummaryExpanded ? '收起' : '展开全部'}
+                    id="ai-summary-toggle-button"
+                    onClick={() => setAiSummaryExpanded(!aiSummaryExpanded)}
+                  />
+                </>
+              ) : (
+                <>
+                  <div
+                    id={aiSummaryExpanded ? 'ai-summary-expanded' : 'ai-summary-collapsed'}
+                    className="ai-summary-content"
+                  >
+                    {aiSummary.summary.split('\n').map((line, idx) => (
+                      <p key={idx} className="ai-summary-segment">
+                        {line}
+                      </p>
+                    ))}
+                  </div>
+                  <Button
+                    label={aiSummaryExpanded ? '收起' : '展开全部'}
+                    id="ai-summary-toggle-button"
+                    onClick={() => setAiSummaryExpanded(!aiSummaryExpanded)}
+                  />
+                </>
+              )}
+            </>
+          )}
+
+          {/* empty state — no summary yet and not running */}
+          {!aiSummary && !aiTaskRunning && (
+            <p className="description-text">暂无 AI 总结。{isAdmin ? '点击上方按钮生成。' : ''}</p>
+          )}
+        </div>
+
         <div className="description-box">
           <h3>Similar Videos</h3>
           <div className="video-list grid grid-3" id="similar-videos">
@@ -620,6 +764,7 @@ const Video = () => {
             </div>
           </div>
         )}
+
         <div className="boxed-content-empty" />
       </div>
 

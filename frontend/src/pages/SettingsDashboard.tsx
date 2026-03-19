@@ -19,7 +19,6 @@ import ApplicationStats from '../components/ApplicationStats';
 import WatchProgressStats from '../components/WatchProgressStats';
 import DownloadHistoryStats from '../components/DownloadHistoryStats';
 import BiggestChannelsStats from '../components/BiggestChannelsStats';
-import Notifications from '../components/Notifications';
 import PaginationDummy from '../components/PaginationDummy';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import { FileSizeUnits } from '../api/actions/updateUserConfig';
@@ -101,7 +100,6 @@ const SettingsDashboard = () => {
       <title>TA | Settings Dashboard</title>
       <div className="boxed-content">
         <SettingsNavigation />
-        <Notifications pageName={'all'} />
         <div className="title-bar">
           <h1>Your Archive</h1>
         </div>

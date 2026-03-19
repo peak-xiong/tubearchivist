@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import loadSnapshots, { SnapshotListType } from '../api/loader/loadSnapshots';
-import Notifications from '../components/Notifications';
 import PaginationDummy from '../components/PaginationDummy';
 import SettingsNavigation from '../components/SettingsNavigation';
 import restoreSnapshot from '../api/actions/restoreSnapshot';
@@ -186,7 +185,6 @@ const SettingsApplication = () => {
       <title>TA | Application Settings</title>
       <div className="boxed-content">
         <SettingsNavigation />
-        <Notifications pageName={'all'} />
 
         <div className="title-bar">
           <h1>Application Configurations</h1>
