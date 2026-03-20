@@ -7,6 +7,7 @@ functionality:
 from datetime import datetime
 from http import cookiejar
 from io import StringIO
+from os import environ
 from os import path
 
 import yt_dlp
@@ -28,13 +29,18 @@ class YtWrap:
     OBS_BASE = {
         "default_search": "ytsearch",
         "quiet": True,
+        "sleep_interval": 3,
+        "max_sleep_interval": 8,
         "socket_timeout": 10,
         "extractor_retries": 3,
         "retries": 10,
-        "cachedir": path.abspath(
-            path.join(EnvironmentSettings.CACHE_DIR, "ytdlp")
-        ),
+        "cachedir": path.abspath(path.join(EnvironmentSettings.CACHE_DIR, "ytdlp")),
         "plugin_dirs": [],
+        "js_runtimes": {
+            "deno": {"path": "/usr/local/bin/deno"},
+            "node": {"path": path.abspath("/usr/bin/node")},
+        },
+        "remote_components": ["ejs:github"],
     }
 
     def __init__(self, obs_request, config=False):
@@ -46,6 +52,7 @@ class YtWrap:
         """build yt-dlp obs"""
         self.obs = self.OBS_BASE.copy()
         deep_merge(self.obs, self.obs_request)
+        self._add_proxy()
         if self.config:
             self._add_cookie()
             self._add_potoken_url()
@@ -53,6 +60,11 @@ class YtWrap:
         if getattr(settings, "DEBUG", False):
             del self.obs["quiet"]
             print(self.obs)
+
+    def _add_proxy(self):
+        """add outbound proxy if configured"""
+        if proxy_url := environ.get("TA_YTDLP_PROXY"):
+            self.obs["proxy"] = proxy_url
 
     def _add_cookie(self):
         """add cookie if enabled"""
@@ -65,16 +77,12 @@ class YtWrap:
 
     def _add_potoken_url(self):
         """add bgutils token url"""
-        if pot_provider_url := self.config["downloads"].get(
-            "pot_provider_url"
-        ):
+        if pot_provider_url := self.config["downloads"].get("pot_provider_url"):
             deep_merge(
                 self.obs,
                 {
                     "extractor_args": {
-                        "youtubepot-bgutilhttp": {
-                            "base_url": [pot_provider_url]
-                        }
+                        "youtubepot-bgutilhttp": {"base_url": [pot_provider_url]}
                     }
                 },
             )
@@ -123,9 +131,8 @@ class YtWrap:
                 if "Temporary failure in name resolution" in str(err):
                     raise ConnectionError("lost the internet, abort!") from err
                 if any(m in str(err) for m in self.BOT_MESSAGES):
-                    print(self.BOT_ERROR_LOG)
+                    print(f"{url}: {self.BOT_ERROR_LOG}, skipping...")
                     rand_sleep(self.config)
-                    raise ConnectionError(self.BOT_ERROR_LOG) from err
 
                 return None, str(err)
 
@@ -217,9 +224,7 @@ class CookieHandler:
                 "title": "Cookie validation failed, exiting...",
                 "message": error,
             }
-            RedisArchivist().set_message(
-                "message:download", mess_dict, expire=4
-            )
+            RedisArchivist().set_message("message:download", mess_dict, expire=4)
             print("[cookie]: validation failed, exiting...")
 
         print(f"[cookie]: validation success: {bool(response)}")

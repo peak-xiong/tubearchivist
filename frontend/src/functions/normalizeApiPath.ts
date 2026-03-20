@@ -1,6 +1,6 @@
 const normalizeApiPath = (value?: string | null) => {
   if (!value) {
-    return value;
+    return '';
   }
 
   if (value.startsWith('http://') || value.startsWith('https://')) {

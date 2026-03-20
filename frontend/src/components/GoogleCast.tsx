@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { VideoType } from '../pages/Home';
 import updateVideoProgressById from '../api/actions/updateVideoProgressById';
+import normalizeApiPath from '../functions/normalizeApiPath';
 
 const getURL = () => {
   return window.location.origin;
@@ -145,11 +146,17 @@ const GoogleCast = ({ video, setRefresh, onWatchStateChanged }: GoogleCastProps)
     const cast = (globalThis as any).cast;
     const castSession = cast.framework.CastContext.getInstance().getCurrentSession();
 
-    const mediaUrl = video?.media_url;
-    const vidThumbUrl = video?.vid_thumb_url;
+    const mediaUrl = normalizeApiPath(video?.media_url);
+    const vidThumbUrl = normalizeApiPath(video?.vid_thumb_url);
     const contentTitle = video?.title;
+
+    if (!mediaUrl) {
+      console.log('GoogleCast: media_url missing, skip playback');
+      return;
+    }
+
     const contentId = `${getURL()}${mediaUrl}`;
-    const contentImage = `${getURL()}${vidThumbUrl}`;
+    const contentImage = vidThumbUrl ? `${getURL()}${vidThumbUrl}` : '';
     const contentType = 'video/mp4'; // Set content type, only videos right now so it is hard coded
 
     const contentSubtitles = [];
@@ -158,7 +165,7 @@ const GoogleCast = ({ video, setRefresh, onWatchStateChanged }: GoogleCastProps)
       for (let i = 0; i < videoSubtitles.length; i++) {
         const subtitle = new chrome.cast.media.Track(i, chrome.cast.media.TrackType.TEXT);
 
-        subtitle.trackContentId = videoSubtitles[i].media_url;
+        subtitle.trackContentId = normalizeApiPath(videoSubtitles[i].media_url);
         subtitle.trackContentType = 'text/vtt';
         subtitle.subtype = chrome.cast.media.TextTrackType.SUBTITLES;
         subtitle.name = videoSubtitles[i].name;
@@ -173,7 +180,7 @@ const GoogleCast = ({ video, setRefresh, onWatchStateChanged }: GoogleCastProps)
     // mediaInfo.streamType = chrome.cast.media.StreamType.BUFFERED; // Set type of stream, BUFFERED, LIVE, OTHER
     mediaInfo.metadata = new chrome.cast.media.GenericMediaMetadata(); // Create metadata var and add it to MediaInfo
     mediaInfo.metadata.title = contentTitle?.replace('&amp;', '&'); // Set the video title
-    mediaInfo.metadata.images = [new chrome.cast.Image(contentImage)]; // Set the video thumbnail
+    mediaInfo.metadata.images = contentImage ? [new chrome.cast.Image(contentImage)] : []; // Set the video thumbnail
     // mediaInfo.textTrackStyle = new chrome.cast.media.TextTrackStyle();
     mediaInfo.tracks = contentSubtitles;
 

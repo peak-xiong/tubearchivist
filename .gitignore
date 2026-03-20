@@ -18,3 +18,7 @@ backend/.env
 node_modules
 
 .editorconfig
+
+# cookies
+cookie.txt
+youtube_cookie.txt

@@ -261,6 +261,7 @@ const Video = () => {
   console.log('playlistNav', playlistNav);
 
   const cast = appSettingsConfig.application.enable_cast;
+  const downloadUrl = normalizeApiPath(video.media_url);
 
   return (
     <>
@@ -283,7 +284,7 @@ const Video = () => {
 
       <div className="boxed-content">
         <div className="title-bar">
-          {cast && (
+          {cast && downloadUrl && (
             <GoogleCast
               video={video}
               setRefresh={() => {
@@ -395,9 +396,13 @@ const Video = () => {
             </div>
 
             <div className="button-box">
-              <a download="" href={`${getApiUrl()}${normalizeApiPath(video.media_url)}`}>
-                <Button label="Download File" id="download-item" />
-              </a>
+              {downloadUrl ? (
+                <a download="" href={`${getApiUrl()}${downloadUrl}`}>
+                  <Button label="Download File" id="download-item" />
+                </a>
+              ) : (
+                <Button label="File Unavailable" id="download-item" disabled />
+              )}
             </div>
 
             <div className="button-box">

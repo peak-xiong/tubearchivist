@@ -57,17 +57,11 @@ const env = {
   ES_URL: envValue('ES_URL', 'http://127.0.0.1:9200'),
   REDIS_CON: envValue('REDIS_CON', 'redis://127.0.0.1:6379'),
   TA_HOST: envValue('TA_HOST', 'http://localhost:8001'),
-  TA_PORT: envValue('TA_PORT', '8001'),
   TA_BACKEND_PORT: envValue('TA_BACKEND_PORT', '8080'),
   TA_MEDIA_DIR: envValue('TA_MEDIA_DIR', '/mnt/tubearchivist-s3'),
   TA_CACHE_DIR: envValue('TA_CACHE_DIR', path.join(ROOT, 'data', 'cache')),
   TA_APP_DIR: envValue('TA_APP_DIR', BACKEND),
   CELERY_BIN: envValue('CELERY_BIN', path.join(VENV_BIN, 'celery')),
-  TA_NGINX_CONFIG_FILE: envValue(
-    'TA_NGINX_CONFIG_FILE',
-    path.join(RUNTIME, 'nginx', 'nginx.conf')
-  ),
-  TA_NGINX_PREFIX: envValue('TA_NGINX_PREFIX', path.join(RUNTIME, 'nginx')),
   PATH: `${VENV_BIN}:${HOME_LOCAL_BIN}:${process.env.PATH || ''}`,
 };
 
@@ -75,21 +69,6 @@ const logDir = path.join(RUNTIME, 'logs');
 
 module.exports = {
   apps: [
-    {
-      name: 'ta-nginx',
-      script: '/bin/bash',
-      args: '-lc "exec ./scripts/start_nginx.sh"',
-      cwd: ROOT,
-      interpreter: 'none',
-      env,
-      watch: false,
-      autorestart: true,
-      max_restarts: 10,
-      restart_delay: 3000,
-      out_file: path.join(logDir, 'nginx.log'),
-      error_file: path.join(logDir, 'nginx-err.log'),
-      log_date_format: 'YYYY-MM-DD HH:mm:ss',
-    },
     {
       name: 'ta-backend',
       script: '/bin/bash',

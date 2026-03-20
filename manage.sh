@@ -5,10 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="${ROOT_DIR}/.env"
 COMPOSE_FILE="${ROOT_DIR}/docker-compose.pm2.yml"
 PM2_FILE="${ROOT_DIR}/ecosystem.config.js"
-TEMPLATE_FILE="${ROOT_DIR}/deploy/nginx.host.conf.template"
 RUNTIME_DIR="${ROOT_DIR}/.runtime"
-NGINX_DIR="${RUNTIME_DIR}/nginx"
-NGINX_CONF="${NGINX_DIR}/nginx.conf"
 LOG_DIR="${RUNTIME_DIR}/logs"
 BACKEND_DIR="${ROOT_DIR}/backend"
 VENV_DIR="${ROOT_DIR}/.venv"
@@ -39,13 +36,10 @@ load_env() {
 
   export ES_URL="${ES_URL:-http://127.0.0.1:9200}"
   export REDIS_CON="${REDIS_CON:-redis://127.0.0.1:6379}"
-  export TA_PORT="${TA_PORT:-8001}"
   export TA_BACKEND_PORT="${TA_BACKEND_PORT:-8080}"
   export TA_MEDIA_DIR="${TA_MEDIA_DIR:-/mnt/tubearchivist-s3}"
   export TA_CACHE_DIR="${TA_CACHE_DIR:-${ROOT_DIR}/data/cache}"
   export TA_APP_DIR="${TA_APP_DIR:-${BACKEND_DIR}}"
-  export TA_NGINX_PREFIX="${TA_NGINX_PREFIX:-${NGINX_DIR}}"
-  export TA_NGINX_CONFIG_FILE="${TA_NGINX_CONFIG_FILE:-${NGINX_CONF}}"
 }
 
 check_deps() {
@@ -99,40 +93,9 @@ tune_system() {
 ensure_dirs() {
   mkdir -p \
     "$LOG_DIR" \
-    "$NGINX_DIR/logs" \
-    "$NGINX_DIR/client_body_temp" \
-    "$NGINX_DIR/proxy_temp" \
-    "$NGINX_DIR/fastcgi_temp" \
-    "$NGINX_DIR/uwsgi_temp" \
-    "$NGINX_DIR/scgi_temp" \
     "$TA_CACHE_DIR" \
     "${TA_ES_DATA_DIR:-${ROOT_DIR}/data/es}" \
     "${TA_REDIS_DATA_DIR:-${ROOT_DIR}/data/redis}"
-}
-
-escape_sed() {
-  printf '%s' "$1" | sed 's/[\\&|]/\\&/g'
-}
-
-generate_nginx_conf() {
-  require_file "$TEMPLATE_FILE"
-  local media_dir cache_dir static_root frontend_dist nginx_prefix
-
-  media_dir="$(escape_sed "${TA_MEDIA_DIR%/}")"
-  cache_dir="$(escape_sed "${TA_CACHE_DIR%/}")"
-  static_root="$(escape_sed "${BACKEND_DIR}/staticfiles")"
-  frontend_dist="$(escape_sed "${ROOT_DIR}/frontend/dist")"
-  nginx_prefix="$(escape_sed "${TA_NGINX_PREFIX%/}")"
-
-  sed \
-    -e "s|__TA_PORT__|$(escape_sed "$TA_PORT")|g" \
-    -e "s|__TA_BACKEND_PORT__|$(escape_sed "$TA_BACKEND_PORT")|g" \
-    -e "s|__MEDIA_DIR__|${media_dir}|g" \
-    -e "s|__CACHE_DIR__|${cache_dir}|g" \
-    -e "s|__STATIC_ROOT__|${static_root}|g" \
-    -e "s|__FRONTEND_DIST__|${frontend_dist}|g" \
-    -e "s|__NGINX_PREFIX__|${nginx_prefix}|g" \
-    "$TEMPLATE_FILE" > "$TA_NGINX_CONFIG_FILE"
 }
 
 dc() {
@@ -192,7 +155,7 @@ start_pm2() {
 }
 
 stop_pm2() {
-  pm2 delete ta-nginx ta-backend ta-celery ta-beat >/dev/null 2>&1 || true
+  pm2 delete ta-backend ta-celery ta-beat >/dev/null 2>&1 || true
 }
 
 cmd_start() {
@@ -201,7 +164,6 @@ cmd_start() {
   load_env
   tune_system
   ensure_dirs
-  generate_nginx_conf
 
   info "启动 Docker 依赖服务..."
   ensure_dependency_containers
@@ -223,13 +185,11 @@ cmd_stop() {
 cmd_restart() {
   load_env
   ensure_dirs
-  generate_nginx_conf
   init_app
-  if pm2 describe ta-nginx >/dev/null 2>&1 \
-    && pm2 describe ta-backend >/dev/null 2>&1 \
+  if pm2 describe ta-backend >/dev/null 2>&1 \
     && pm2 describe ta-celery >/dev/null 2>&1 \
     && pm2 describe ta-beat >/dev/null 2>&1; then
-    if ! pm2 restart ta-nginx ta-backend ta-celery ta-beat --update-env; then
+    if ! pm2 restart ta-backend ta-celery ta-beat --update-env; then
       warn "检测到 PM2 进程缺失或异常，改为重新拉起全部应用"
       start_pm2
       return
@@ -258,7 +218,7 @@ cmd_logs() {
       load_env
       dc logs -f --tail=100 archivist-es archivist-redis
       ;;
-    ta-nginx|ta-backend|ta-celery|ta-beat)
+    ta-backend|ta-celery|ta-beat)
       pm2 logs "$target"
       ;;
     all)
@@ -337,7 +297,7 @@ TubeArchivist PM2 管理脚本
   stop              停止 PM2 应用
   restart           重新生成配置并重启 PM2 应用
   status            查看 Docker 与 PM2 状态
-  logs [target]     查看日志: all | deps | ta-nginx | ta-backend | ta-celery | ta-beat
+  logs [target]     查看日志: all | deps | ta-backend | ta-celery | ta-beat
   deps <subcmd>     管理 Docker 依赖: start | stop | restart | status | logs | pull
 
 EOF

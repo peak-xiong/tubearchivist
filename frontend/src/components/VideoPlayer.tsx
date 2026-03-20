@@ -190,6 +190,10 @@ const VideoPlayer = ({
   const duration = video.player.duration;
   const videoSubtitles = video.subtitles;
 
+  if (!videoUrl) {
+    return <p>Video file is not available yet.</p>;
+  }
+
   let videoSrcProgress = Number(video.player?.position) > 0 ? Number(video.player?.position) : '';
 
   if (searchParamVideoProgress !== null) {

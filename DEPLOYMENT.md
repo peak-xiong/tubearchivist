@@ -12,7 +12,6 @@ tubearchivist-src/
 ├── manage.sh                # Unified deployment entrypoint
 ├── setup_host.sh            # One-time host bootstrap
 ├── deploy-cookie.sh         # Copy cookie file into host cache dir
-└── deploy/nginx.host.conf.template
 ```
 
 ## Startup Flow
@@ -25,8 +24,7 @@ tubearchivist-src/
 
 - starts `archivist-es` and `archivist-redis` with Docker Compose
 - runs Django migrations and static collection on the host
-- generates a host nginx config under `.runtime/nginx/nginx.conf`
-- starts nginx, uvicorn, celery worker and beat through PM2
+- starts uvicorn, celery worker and beat through PM2
 
 ## Common Commands
 
@@ -44,4 +42,5 @@ tubearchivist-src/
 
 - Root `.env` is intentionally gitignored.
 - PM2 manages the application layer; Docker only keeps Redis and Elasticsearch.
+- BT Nginx is the only web entrypoint; the project no longer starts its own nginx process.
 - Existing upstream Docker files remain in the repo for image builds, but host deployment no longer depends on running the TubeArchivist app in a container.
